@@ -269,7 +269,7 @@ def attach_tails(strikes_inner: np.ndarray, q_inner: np.ndarray,
     if right_mask.any():
         q_full[right_mask] = _tail_pdf_at(K_full[right_mask], right_tail)
 
-    trapezoid = getattr(np, "trapezoid", np.trapz)
+    trapezoid = getattr(np, "trapezoid", None) or np.trapz   # lazy: np.trapz is gone in NumPy >= 2.4
     total = float(trapezoid(q_full, K_full))
     if total > 0:
         q_full = q_full / total

@@ -53,7 +53,7 @@ def price_contract(rnd: RNDFit, spec: ContractSpec) -> FairValue:
     else:
         raise ValueError(f"kind must be 'call' or 'put', got {spec.kind!r}")
 
-    trapezoid = getattr(np, "trapezoid", np.trapz)
+    trapezoid = getattr(np, "trapezoid", None) or np.trapz   # lazy: np.trapz is gone in NumPy >= 2.4
     expected_payoff = float(trapezoid(payoff * q, K_grid))
     second_moment = float(trapezoid(payoff ** 2 * q, K_grid))
     var = max(second_moment - expected_payoff ** 2, 0.0)

@@ -63,3 +63,6 @@ Thumbs.db
 
 # machine-specific launchd config (absolute paths) — keep local only
 scripts/launchd/*.plist
+
+# Claude Code worktrees
+.claude/
