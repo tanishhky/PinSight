@@ -51,7 +51,7 @@ def density_from_calls(strikes: np.ndarray, calls: np.ndarray,
     d2C[0] = (calls[2] - 2 * calls[1] + calls[0]) / (h * h)
     d2C[-1] = (calls[-1] - 2 * calls[-2] + calls[-3]) / (h * h)
 
-    trapezoid = getattr(np, "trapezoid", np.trapz)
+    trapezoid = getattr(np, "trapezoid", None) or np.trapz   # lazy: np.trapz is gone in NumPy >= 2.4
     q_raw = np.exp(r * T) * d2C
     raw_total = float(trapezoid(q_raw, strikes))
     raw_neg = float(trapezoid(np.maximum(-q_raw, 0.0), strikes))
@@ -72,7 +72,7 @@ def density_from_calls(strikes: np.ndarray, calls: np.ndarray,
 
 def moments(d: BLDensity) -> dict[str, float]:
     """First four moments of the density (for diagnostic / comparison)."""
-    trapezoid = getattr(np, "trapezoid", np.trapz)
+    trapezoid = getattr(np, "trapezoid", None) or np.trapz   # lazy: np.trapz is gone in NumPy >= 2.4
     K = d.strikes
     q = d.density
     mu = float(trapezoid(K * q, K))
