@@ -1,168 +1,126 @@
-# PinSight
+<p align="center">
+  <a href="https://www.tanishkyadav.me/projects/pinsight"><img src=".github/readme/banner.svg" width="100%" alt="PinSight. Risk-neutral densities of SPY same-day options, fair premiums, flow anomalies and a scheduled paper trader, built as the reference no-lookahead architecture."></a>
+</p>
 
-![tests](https://github.com/tanishhky/PinSight/actions/workflows/tests.yml/badge.svg)
+<p align="center">
+  <a href="https://github.com/tanishhky/PinSight/actions/workflows/tests.yml"><img src="https://github.com/tanishhky/PinSight/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
+  <img src="https://img.shields.io/static/v1?label=python&message=3.9%2B&color=2A2140&labelColor=0B0A11&style=flat-square" alt="Python 3.9+">
+  <img src="https://img.shields.io/static/v1?label=data&message=free%2C%20no%20key&color=2A2140&labelColor=0B0A11&style=flat-square" alt="Free data, no key">
+  <img src="https://img.shields.io/static/v1?label=trading&message=paper%20only&color=2A2140&labelColor=0B0A11&style=flat-square" alt="Paper trading only">
+  <a href="https://www.tanishkyadav.me/projects/pinsight"><img src="https://img.shields.io/static/v1?label=project%20page&message=tanishkyadav.me&color=BF8A24&labelColor=0B0A11&style=flat-square" alt="Project page"></a>
+</p>
 
-**Project page:** [tanishkyadav.me/projects/pinsight](https://www.tanishkyadav.me/projects/pinsight)
+<p align="center">
+  <b><a href="https://www.tanishkyadav.me/projects/pinsight">Project page</a></b> ·
+  <a href="./docs/research/architecture.md">Architecture</a> ·
+  <a href="./docs/research/papers.md">Bibliography</a> ·
+  <a href="./docs/decisions/0004-no-lookahead-bias.md">No-lookahead ADR</a>
+</p>
 
-**A free, open research platform for 0DTE options: probability distribution inference, fair-premium pricing, and unusual flow detection.**
+PinSight studies zero-days-to-expiration (0DTE) options on SPY with three coupled goals:
 
-PinSight studies zero-days-to-expiration (0DTE) options on SPX/SPY with three coupled goals:
+1. **Distribution inference.** Extract the risk-neutral density implied by the 0DTE chain: Breeden-Litzenberger on an SVI-smoothed smile, cross-validated against BKM model-free moments.
+2. **Fair-premium pricing.** Given that density and a contract, compute a fair premium and expected payoff, so position size follows measured edge, not gut.
+3. **Unusual-flow detection.** Flag statistically anomalous flow: bursts in open interest, volume spikes in short-dated OTM contracts, IV and term-structure dislocations.
 
-1. **Distribution inference.** Extract the risk-neutral probability distribution implied by the 0DTE option chain (Breeden–Litzenberger second-derivative method with SVI smoothing; cross-validated against BKM model-free moments).
-2. **Fair-premium pricing.** Given an inferred distribution and a hypothetical contract, compute a fair premium and the expected payoff so a discretionary trader can size positions on edge, not gut.
-3. **Unusual-flow detection.** Detect statistically anomalous order flow — large bursts in open interest, volume spikes in short-dated OTM contracts, IV/term-structure dislocations — that historically precede directional moves. Trade alongside the anomaly when conviction is high.
+<p align="center"><img src=".github/readme/stats.svg" width="100%" alt="PinSight in numbers: three scheduled runs a day plus a continuous poll; 20 tests including a future-data injection test; four point-in-time layers."></p>
 
-> **Legal framing.** PinSight detects publicly observable anomalies in options markets. It does **not** trade on material non-public information. "Insider detection" here means *statistical inference of likely-informed positioning from observable trade and quote data*, which is the same activity flow-watching firms perform every day.
+**No trading performance is claimed.** The paper trader is a research diagnostic. Its record was reset after model-error and stale-quote fixes, and it is not a track record.
 
----
+> **Legal framing.** PinSight detects publicly observable anomalies in options markets. It does **not** trade on material non-public information. "Informed flow" here means statistical inference of likely-informed positioning from observable trade and quote data, the same thing flow-watching desks do every day.
 
-## Status
+## How it works
 
-**M1-M4 shipped:** data ingestion (Yahoo + Polygon adapter), Parquet persistence, flagged-contract inspector, eval-flags backtester, launchd automation (morning/midday/close, Mon-Fri); the **RND engine** (Breeden-Litzenberger + SVI, BKM cross-check), the **fair-premium pricing** engine, and a no-lookahead **paper trader** (`edge_buyer`) that buys options the RND deems underpriced and settles at intrinsic.
-
-> **Fill-discipline note (2026-06):** the paper trader now rejects any fill below the option's intrinsic value (an instant arbitrage that does not exist in a real market) and any non-finite fill. An earlier run reported an implausible six-figure return that traced entirely to such garbage ITM quotes; the guard removes the phantom. The paper P&L is a research diagnostic, not a track record.
-
-**Operationally:** the project lives at `~/Documents/SecondBrain/GitHub/PinSight/`. Three launchd jobs auto-run on the schedule below.
-
-## What's wired up today
+<p align="center"><img src=".github/readme/pipeline.svg" width="100%" alt="Pipeline: ingest SPY chains, store Parquet snapshots, fit the density, price contracts and score flow, paper trade. No lookahead: every read takes an explicit as_of_ts."></p>
 
 | Component | Status |
 |---|---|
-| `pinsight ping` / `fetch-chain` / `list-expiries` / `inspect-chain` / `eval-flags` / `monday-workflow` | shipped |
+| `pinsight ping`, `fetch-chain`, `list-expiries`, `inspect-chain`, `eval-flags`, `monday-workflow` | shipped |
 | Yahoo Finance adapter (free, no key) | shipped |
-| Polygon adapter (REST, rate-limited, telemetry) | shipped but blocked by free tier on options market data |
-| Parquet persistence with append-on-resnapshot | shipped |
+| Polygon adapter (REST, rate-limited, telemetry) | shipped; the free tier blocks options market data |
+| Parquet persistence, appended on each resnapshot | shipped |
 | Observability spine (JSONL events: `obs.timed`, `obs.event`, run summary) | shipped |
-| Auto-runs Mon-Fri | shipped via launchd |
-| RND engine (BL second-deriv + SVI smoothing + BKM cross-check) | shipped |
+| Density engine (Breeden-Litzenberger, SVI smoothing, BKM cross-check) | shipped |
 | Fair-premium pricing engine | shipped |
-| Flow / flagged-contract detector + eval-flags backtester | shipped |
-| No-lookahead paper trader (`edge_buyer`, intrinsic-floor fill guard) | shipped |
+| Flagged-contract detector and `eval-flags` backtester | shipped |
+| No-lookahead paper trader (`edge_buyer`) | shipped |
+| Signal layer combining density edge and flow | planned |
+| Web UI | later; [Sentinel](https://github.com/tanishhky/Sentinel) is the read-only view today |
 
-## Auto-schedule (launchd, ET, weekdays only)
-
-| Job | Time (ET) | Action |
-|---|---|---|
-| `com.tanishk.pinsight.morning` | 09:35 | Pull nearest-expiry SPY chain, inspect, persist |
-| `com.tanishk.pinsight.midday` | 12:30 | Re-fetch + inspect (flow evolution since open) |
-| `com.tanishk.pinsight.close` | 16:10 | Final snapshot + `eval-flags` against actual close |
-
-US-market holidays handled by a hardcoded calendar in `scripts/pinsight-runner.sh` (refresh yearly).
-
-## Install / install autorun
-
-```
-cd ~/Documents/SecondBrain/GitHub/PinSight
-python3 -m venv .venv
-.venv/bin/pip install -e .
-./scripts/launchd/install.sh
-```
-
-macOS Sequoia/Sonoma blocks launchd agents from running code under `~/Documents/`. Since the repo lives in `~/Documents/SecondBrain/GitHub/`, Full Disk Access is granted to `/bin/bash` and the venv `python`, with launchd logs written outside `~/Documents/`, so the scheduled jobs run.
+**Paper-trader discipline.** `edge_buyer` buys options the density deems underpriced and settles them at intrinsic. Two guards matter. Fills below intrinsic value (an instant arbitrage no real market offers) and non-finite fills are rejected; an earlier run's implausible six-figure return traced entirely to such garbage in-the-money quotes. And entries where the model and the market disagree by more than a set ratio, or where the spread is too wide, are skipped: losses had come from buying exactly what the model most overvalued.
 
 ## Why 0DTE
 
-0DTE SPX options now make up >50% of SPX option volume on many days. They concentrate three useful properties for research:
+0DTE options are a large share of SPX option volume on many days, and they concentrate three properties that make research fast:
 
-- **Pure gamma exposure.** Theta and vega are nearly zero a few hours from expiry, so the option price tracks the underlying nonlinearly through gamma. The risk-neutral distribution at expiry is whatever the strip says it is.
-- **Fast feedback.** A signal triggered at 10am has its label by 4pm. No multi-week holding periods, no event drift.
-- **Concentrated informed flow.** Recent literature (Adams–Fontaine–Ornthanalai 2024, Božović 2025) documents that 0DTE order flow is dominated by short-horizon directional bets and market-maker hedging. Anomalies stand out.
+- **Pure gamma.** Hours from expiry, theta and vega are nearly zero; the price tracks the underlying through gamma, and the density at expiry is whatever the strip says.
+- **Fast feedback.** A signal at 10 a.m. has its label by 4 p.m.: no multi-week holding periods, no event drift.
+- **Visible flow.** Recent work (Adams, Fontaine and Ornthanalai 2024; Božović 2025) finds 0DTE flow dominated by short-horizon directional bets and dealer hedging, so anomalies stand out.
 
-## Architecture (planned)
+## Schedule
 
+Three launchd jobs run on weekdays (ET):
+
+| Job | Time | Action |
+|---|---|---|
+| `com.tanishk.pinsight.morning` | 09:35 | pull the nearest-expiry SPY chain, inspect, persist |
+| `com.tanishk.pinsight.midday` | 12:30 | re-fetch and inspect (flow since the open) |
+| `com.tanishk.pinsight.close` | 16:10 | final snapshot and `eval-flags` against the close |
+
+US market holidays come from a calendar in `scripts/pinsight-runner.sh` (refresh it yearly).
+
+## Install
+
+```bash
+git clone https://github.com/tanishhky/PinSight.git
+cd PinSight
+python3 -m venv .venv
+.venv/bin/pip install -e .
+./scripts/launchd/install.sh       # optional: the weekday schedule
 ```
-                ┌──────────────────────────────────────────┐
-                │            Data Ingestion Layer          │
-                │   Yahoo · Tradier sandbox · CBOE samples │
-                └────────────────────┬─────────────────────┘
-                                     │
-                ┌────────────────────▼─────────────────────┐
-                │       Storage (Parquet, typed schemas)   │
-                │   Pattern reused from ChronoFund engine  │
-                └─────┬──────────────────┬─────────────────┘
-                      │                  │
-        ┌─────────────▼────────┐  ┌──────▼──────────┐
-        │  Distribution Engine │  │   Flow Engine    │
-        │  · BL second-derive  │  │  · OI deltas     │
-        │  · SVI smoothing     │  │  · Volume/OI ratio│
-        │  · BKM moments       │  │  · Skew snapshots │
-        │  · Tail extrapolation│  │  · VPIN (toxicity)│
-        └─────────────┬────────┘  └──────┬──────────┘
-                      │                  │
-                ┌─────▼──────────────────▼─────┐
-                │    Signal & Pricing Layer    │
-                │  · Fair premium given dist.  │
-                │  · Anomaly score             │
-                │  · Trade-side recommendation │
-                └──────────────┬───────────────┘
-                               │
-                ┌──────────────▼───────────────┐
-                │  Output: logs, alerts, CLI   │
-                │  (web UI is a later phase)   │
-                └──────────────────────────────┘
-```
+
+On recent macOS, launchd agents cannot run code under `~/Documents/` without Full Disk Access. If the repo lives there, grant it to `/bin/bash` and the venv's `python`, and keep launchd logs outside `~/Documents/`.
 
 ## Research foundation
 
-See `docs/research/papers.md` for the full annotated bibliography. The core threads:
+The annotated bibliography is in [`docs/research/papers.md`](./docs/research/papers.md).
 
 | Theme | Anchor paper |
 |---|---|
-| RND from option prices | Breeden & Litzenberger (1978) — second-derivative method |
-| Model-free moments | Bakshi, Kapadia, Madan (2003) — BKM variance/skew/kurtosis |
-| Volatility surface | Gatheral (2004) — SVI parameterization |
-| Informed trading (foundational) | Easley & O'Hara (1992) — PIN |
-| Informed trading (flow-toxicity) | Easley, López de Prado, O'Hara (2012) — VPIN |
-| Options informed flow | Pan & Poteshman (2006); Cao, Chen, Griffin (2005) |
-| Detecting abnormal options trades | Chesney, Crameri, Mancini (2015) |
-| Pre-takeover informed options | Augustin, Brenner, Subrahmanyam (2019) |
-| 0DTE microstructure | Adams, Fontaine, Ornthanalai (2024); Božović (2025); Vasquez et al. (2025) |
+| Density from option prices | Breeden and Litzenberger (1978), the second-derivative method |
+| Model-free moments | Bakshi, Kapadia and Madan (2003) |
+| Volatility surface | Gatheral (2004), SVI |
+| Informed trading | Easley and O'Hara (1992), PIN; Easley, López de Prado and O'Hara (2012), VPIN |
+| Options informed flow | Pan and Poteshman (2006); Cao, Chen and Griffin (2005) |
+| Abnormal options trades | Chesney, Crameri and Mancini (2015); Augustin, Brenner and Subrahmanyam (2019) |
+| 0DTE microstructure | Adams, Fontaine and Ornthanalai (2024); Božović (2025); Vasquez et al. (2025) |
 
-## Data sources
+Data: Yahoo Finance via `yfinance` (primary, free), the Tradier sandbox, CBOE DataShop samples for validation, and FRED for the risk-free rate. The trade-off matrix is in [`docs/research/data_sources.md`](./docs/research/data_sources.md).
 
-All free or freemium. See `docs/research/data_sources.md` for the trade-off matrix.
-
-- **Yahoo Finance** via `yfinance` — primary intraday chain for SPY (free, no key)
-- **Tradier sandbox** — chains + Greeks for SPX/SPY (free with brokerage signup)
-- **CBOE DataShop free samples** — historical validation set
-- **FRED** — risk-free rate (3-month T-bill) for discounting
-
-## Repo layout
+<details>
+<summary><b>Repository layout</b></summary>
 
 ```
 PinSight/
-├── README.md
-├── .env.example          # template — copy to .env
-├── .gitignore
-├── pyproject.toml
-├── docs/
-│   ├── research/
-│   │   ├── papers.md         # annotated bibliography
-│   │   ├── architecture.md   # design decisions, math
-│   │   └── data_sources.md   # free data evaluation
-│   └── decisions/            # ADRs as we go
-├── src/
-│   └── pinsight/
-│       ├── __init__.py
-│       ├── config.py
-│       ├── data/             # ingestion adapters
-│       ├── rnd/              # risk-neutral density engine
-│       ├── flow/             # unusual-activity detector
-│       └── pricing/          # fair-premium engine
+├── src/pinsight/
+│   ├── config.py
+│   ├── data/          ingestion adapters
+│   ├── rnd/           risk-neutral density engine
+│   ├── flow/          unusual-activity detector
+│   └── pricing/       fair-premium engine
 ├── tests/
-├── logs/                 # gitignored; runtime logs
-└── data/                 # gitignored; cached chains
+├── scripts/           launchd jobs and the runner
+├── docs/
+│   ├── research/      papers, architecture, data sources
+│   └── decisions/     architecture decision records
+├── logs/              runtime logs (gitignored)
+└── data/              cached chains (gitignored)
 ```
 
-## Roadmap
+</details>
 
-- **M1 — Data ingestion (week 1).** Pull live SPY 0DTE chain from `yfinance`; persist to Parquet; log every fetch with timestamp.
-- **M2 — RND engine (week 2).** Implement Breeden–Litzenberger with SVI smoothing; validate against BKM moments and Monte Carlo round-trips.
-- **M3 — Fair premium calculator (week 3).** Given a contract and a fitted RND, compute the fair price and an "edge vs market" ratio.
-- **M4 — Flow detector (week 4).** Open-interest deltas, volume/OI ratios, IV-vs-realized spread anomaly z-scores. Backtest on historical events.
-- **M5 — Signal layer (week 5).** Combine distribution edge + flow anomaly into a single tradable signal; log all signals with timestamps.
-- **M6 — Web UI (later).** Optional FastAPI + React dashboard following the VolEdge pattern.
+License: not yet chosen.
 
-## License
+<br>
 
-TBD (likely MIT).
+<p align="center"><sub>Tanishk Yadav · MS Financial Engineering, New York University · <a href="https://www.tanishkyadav.me">tanishkyadav.me</a><br>Research software, not investment advice.</sub></p>
