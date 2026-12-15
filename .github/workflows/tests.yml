@@ -5,7 +5,8 @@ on:
   pull_request:
 jobs:
   pytest:
-    runs-on: ubuntu-latest
+    # setup-python ships no 3.9 build for Ubuntu 26.04 (ubuntu-latest), so pin the previous LTS.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
